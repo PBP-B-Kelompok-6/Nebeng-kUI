@@ -1,10 +1,14 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from django.utils.html import strip_tags
 from rest_framework import serializers
 
 from users.models import User, Vehicle, normalize_plate
 from users.models import validate_plate_number as check_plate_format
+from users.rewards import (
+    POINTS_PER_EXCHANGE, RUPIAH_PER_EXCHANGE, eco_state, format_rupiah,
+)
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -46,15 +50,35 @@ class UserProfileSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source="get_full_name", read_only=True)
     is_driver = serializers.BooleanField(read_only=True)
 
+    # Ringkasan yang dipakai halaman Profil & Reward versi mobile.
+    status_display = serializers.SerializerMethodField()
+    role_display = serializers.SerializerMethodField()
+    joined_display = serializers.SerializerMethodField()
+    ride_count = serializers.SerializerMethodField()
+    co2_saved = serializers.SerializerMethodField()
+    balance_display = serializers.SerializerMethodField()
+    points_per_exchange = serializers.SerializerMethodField()
+    rupiah_per_exchange = serializers.SerializerMethodField()
+    exchange_lots = serializers.SerializerMethodField()
+    points_to_next = serializers.SerializerMethodField()
+    progress_percent = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
             "id", "username", "email", "first_name", "last_name", "full_name",
             "npm", "phone_number", "faculty", "bio", "profile_picture",
-            "reward_points", "is_driver",
+            "reward_points", "balance", "balance_display", "is_driver",
+            "is_active", "status_display", "role_display", "date_joined",
+            "joined_display", "ride_count", "co2_saved", "points_per_exchange",
+            "rupiah_per_exchange", "exchange_lots", "points_to_next",
+            "progress_percent",
         ]
-        # reward_points hanya berubah lewat User.add_reward_points() di server.
-        read_only_fields = ["id", "username", "email", "reward_points"]
+        # reward_points, balance, dan data akun hanya berubah lewat logika server.
+        read_only_fields = [
+            "id", "username", "email", "reward_points", "balance", "is_active",
+            "date_joined",
+        ]
 
     def validate_first_name(self, value):
         return strip_tags(value).strip()
@@ -68,6 +92,45 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def validate_bio(self, value):
         return strip_tags(value).strip()
 
+    def get_status_display(self, obj):
+        return "Aktif" if obj.is_active else "Nonaktif"
+
+    def get_role_display(self, obj):
+        if obj.is_driver:
+            return "Pemberi & pencari tebengan"
+        return "Pencari tebengan"
+
+    def get_joined_display(self, obj):
+        if not obj.date_joined:
+            return "-"
+        return timezone.localtime(obj.date_joined).strftime("%d %b %Y")
+
+    def get_ride_count(self, obj):
+        return obj.reward_logs.count()
+
+    def get_co2_saved(self, obj):
+        # Selaras dengan users.context_processors.co2_kalkulator.
+        total = obj.reward_logs.count() * 0.5
+        return int(total) if total.is_integer() else total
+
+    def get_balance_display(self, obj):
+        return format_rupiah(obj.balance)
+
+    def get_points_per_exchange(self, obj):
+        return POINTS_PER_EXCHANGE
+
+    def get_rupiah_per_exchange(self, obj):
+        return RUPIAH_PER_EXCHANGE
+
+    def get_exchange_lots(self, obj):
+        return eco_state(obj)["exchange_lots"]
+
+    def get_points_to_next(self, obj):
+        return eco_state(obj)["points_to_next"]
+
+    def get_progress_percent(self, obj):
+        return eco_state(obj)["progress_pct"]
+
 
 class VehicleSerializer(serializers.ModelSerializer):
     # Dideklarasikan eksplisit supaya pelat dinormalisasi SEBELUM cek unique
@@ -75,33 +138,23 @@ class VehicleSerializer(serializers.ModelSerializer):
     plate_number = serializers.CharField(max_length=15)
 
     vehicle_type_display = serializers.SerializerMethodField()
-    emission_category_display = serializers.SerializerMethodField()
     capacity_display = serializers.SerializerMethodField()
-    is_low_emission = serializers.SerializerMethodField()
 
     class Meta:
         model = Vehicle
         fields = [
             "id", "vehicle_type", "vehicle_type_display", "name",
             "plate_number", "capacity", "capacity_display",
-            "emission_category", "emission_category_display", "is_low_emission",
-            "is_primary", "is_verified", "created_at", "updated_at",
+            "created_at", "updated_at",
         ]
         # owner tidak ada di fields: diisi server dari request.user.
-        # is_verified hanya boleh diubah admin.
-        read_only_fields = ["id", "is_verified", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
 
     def get_vehicle_type_display(self, obj):
         return obj.get_vehicle_type_display()
 
-    def get_emission_category_display(self, obj):
-        return obj.get_emission_category_display()
-
     def get_capacity_display(self, obj):
-        return obj.capacity_display
-
-    def get_is_low_emission(self, obj):
-        return obj.is_low_emission
+        return f"{obj.capacity} kursi"
 
     def validate_name(self, value):
         value = strip_tags(value).strip()
@@ -126,20 +179,9 @@ class VehicleSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         # Serializer tidak memanggil Vehicle.clean(), jadi aturan kapasitas dicek
         # di sini. Untuk PATCH, nilai yang tidak dikirim diambil dari instance lama.
-        vehicle_type = attrs.get(
-            "vehicle_type",
-            getattr(self.instance, "vehicle_type", Vehicle.VehicleType.MOTOR),
-        )
         capacity = attrs.get("capacity", getattr(self.instance, "capacity", 1))
-
         if capacity < 1:
             raise serializers.ValidationError(
                 {"capacity": "Kapasitas minimal 1 kursi."}
-            )
-        max_capacity = Vehicle.MAX_CAPACITY.get(vehicle_type)
-        if max_capacity and capacity > max_capacity:
-            label = Vehicle.VehicleType(vehicle_type).label.lower()
-            raise serializers.ValidationError(
-                {"capacity": f"Kapasitas maksimal untuk {label} adalah {max_capacity} kursi."}
             )
         return attrs
