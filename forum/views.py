@@ -8,6 +8,7 @@ from .forms import RidePostForm
 from .models import RidePost
 from django.db.models import Count, Prefetch, Q
 from reservasi.models import Reservasi
+from django.http import JsonResponse
 
 
 class FeedView(ListView):
@@ -90,7 +91,26 @@ class PostCreateView(LoginRequiredMixin, CreateView):
     
     def form_valid(self, form):
         form.instance.author = self.request.user
-        return super().form_valid(form)
+        
+        # 2. Tarik data kendaraan yang dipilih dari form
+        kendaraan_pilihan = form.cleaned_data['kendaraan']
+        
+        # 3. Salin kapasitas kendaraan ke max_quota milik postingan
+        sisa_kursi_penumpang = kendaraan_pilihan.capacity - 1
+        form.instance.max_quota = max(sisa_kursi_penumpang, 1)
+        # Simpan ke database
+        response = super().form_valid(form)
+
+        # BACA AJAX: Jika request dari JS, kembalikan JSON
+        if self.request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'success', 'message': 'Berhasil!'})
+            
+        return response
+    
+    def form_invalid(self, form):
+        if self.request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'error', 'errors': form.errors}, status=400)
+        return super().form_invalid(form)
 
 
 class PostDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
@@ -100,3 +120,14 @@ class PostDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
 
     def test_func(self):
         return self.get_object().author == self.request.user
+
+    # Ganti perilaku standar saat menerima request POST (hapus)
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        self.object.delete() # Hapus dari database
+        
+        # BACA AJAX: Balas dengan JSON
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'success'})
+            
+        return redirect(self.get_success_url())

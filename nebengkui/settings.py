@@ -30,7 +30,8 @@ SECRET_KEY = 'django-insecure-voel0@y6pd#7n$hv-g0x+*=_ix_57n#$4uyr#f2l2bewatznhs
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "vincent-armando-nebengkui.pws.cs.ui.ac.id"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "muhammad-ridho52-nebengkui.pws.cs.ui.ac.id"]
+CSRF_TRUSTED_ORIGINS = ["https://muhammad-ridho52-nebengkui.pws.cs.ui.ac.id"]
 
 PRODUCTION = os.getenv('PRODUCTION', 'False').lower() == 'true'
 
@@ -47,7 +48,16 @@ INSTALLED_APPS = [
     'maps',
     'reservasi',
     'forum',
+    'rest_framework',
+    'rest_framework.authtoken',
 ]
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
 
 AUTH_USER_MODEL = 'users.User'
 
