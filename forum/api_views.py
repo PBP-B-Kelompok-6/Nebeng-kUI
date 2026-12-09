@@ -16,10 +16,10 @@ from reservasi.models import Reservasi
 
 from .models import RidePost
 from .serializers import RidePostSerializer
+from users.authentication import MobileSessionAuthentication
 
 # Token dipakai aplikasi mobile; session tetap dipakai halaman web.
-API_AUTH = [TokenAuthentication, SessionAuthentication]
-
+API_AUTH = [TokenAuthentication, MobileSessionAuthentication]
 
 def _base_queryset(user):
     qs = RidePost.objects.select_related("author").annotate(
