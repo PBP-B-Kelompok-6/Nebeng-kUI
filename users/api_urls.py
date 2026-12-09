@@ -13,4 +13,5 @@ urlpatterns = [
 
     path("vehicles/", api_views.vehicle_list, name="vehicle-list"),
     path("vehicles/<int:vehicle_id>/", api_views.vehicle_detail, name="vehicle-detail"),
+    path("rewards/redeem/", api_views.redeem_reward, name="reward-redeem"),
 ]

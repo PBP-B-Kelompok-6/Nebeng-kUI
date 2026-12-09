@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, login, logout
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import (
@@ -9,6 +10,7 @@ from rest_framework.response import Response
 
 from users.authentication import MobileSessionAuthentication
 from users.models import Vehicle
+from users.rewards import exchange_points, format_rupiah
 from users.serializers import (
     RegisterSerializer, UserProfileSerializer, VehicleSerializer,
 )
@@ -128,3 +130,51 @@ def vehicle_detail(request, vehicle_id):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data)
+
+
+# ---------- Reward ----------
+
+@api_view(["POST"])
+@authentication_classes([MobileSessionAuthentication])
+@permission_classes([IsAuthenticated])
+def redeem_reward(request):
+    """Tukar poin menjadi saldo untuk halaman Profil & Reward mobile.
+
+    Logika penukaran tetap memakai users.rewards.exchange_points supaya
+    perhitungan poin, saldo, dan Redemption konsisten dengan versi web.
+    """
+    try:
+        lots = int(request.data.get("lots", 0))
+    except (TypeError, ValueError):
+        return Response(
+            {"status": False, "message": "Masukkan jumlah paket yang valid."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        redemption = exchange_points(request.user, lots)
+    except ValidationError as exc:
+        return Response(
+            {"status": False, "message": exc.messages[0]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    profile = UserProfileSerializer(
+        request.user, context={"request": request},
+    ).data
+    return Response(
+        {
+            "status": True,
+            "message": (
+                f"{redemption.points} poin ditukar menjadi "
+                f"{format_rupiah(redemption.amount_rupiah)}. "
+                f"Saldo kamu sekarang {format_rupiah(request.user.balance)}."
+            ),
+            "redemption": {
+                "points": redemption.points,
+                "amount_display": format_rupiah(redemption.amount_rupiah),
+            },
+            "profile": profile,
+        },
+        status=status.HTTP_201_CREATED,
+    )
