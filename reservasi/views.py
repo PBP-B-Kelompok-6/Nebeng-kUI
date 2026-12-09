@@ -22,6 +22,17 @@ from rest_framework.response import Response
 
 from .serializers import ReservasiSerializer, PesanChatSerializer
 
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
+from rest_framework.permissions import IsAuthenticated
+from users.authentication import MobileSessionAuthentication
+
+API_AUTH = [TokenAuthentication, MobileSessionAuthentication]
+
 
 
 def _chat_redirect(reservasi_id):
@@ -225,6 +236,7 @@ def selesaikan_reservasi(request, reservasi_id):
     return redirect(f"{reverse('reservasi:show_reservasi')}?id={reservasi_id}")
 
 @api_view(['GET'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_reservasi_list(request):
     """
@@ -251,6 +263,7 @@ def api_reservasi_list(request):
 
 
 @api_view(['POST'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_join_post(request, post_id):
     """
@@ -289,6 +302,7 @@ def api_join_post(request, post_id):
 
 
 @api_view(['POST'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_decide_reservasi(request, pk):
     """
@@ -334,6 +348,7 @@ def api_decide_reservasi(request, pk):
 
 
 @api_view(['POST'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_selesaikan_reservasi(request, reservasi_id):
     """
@@ -366,6 +381,7 @@ def api_selesaikan_reservasi(request, reservasi_id):
 
 
 @api_view(['GET', 'POST'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_chat_list_create(request, reservasi_id):
     """
@@ -413,6 +429,7 @@ def api_chat_list_create(request, reservasi_id):
 
 
 @api_view(['PATCH', 'DELETE'])
+@authentication_classes(API_AUTH)
 @permission_classes([IsAuthenticated])
 def api_chat_detail(request, pesan_id):
     """
