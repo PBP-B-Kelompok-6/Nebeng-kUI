@@ -30,7 +30,7 @@ SECRET_KEY = 'django-insecure-voel0@y6pd#7n$hv-g0x+*=_ix_57n#$4uyr#f2l2bewatznhs
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "muhammad-ridho52-nebengkui.pws.cs.ui.ac.id"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.0.2.2", "muhammad-ridho52-nebengkui.pws.cs.ui.ac.id"]
 CSRF_TRUSTED_ORIGINS = ["https://muhammad-ridho52-nebengkui.pws.cs.ui.ac.id"]
 
 PRODUCTION = os.getenv('PRODUCTION', 'False').lower() == 'true'
@@ -67,8 +67,6 @@ SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

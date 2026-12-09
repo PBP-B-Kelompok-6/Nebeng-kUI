@@ -1,10 +1,12 @@
-"""maps/api_views.py  (Django REST Framework)"""
+"""maps/api_views.py  (Django REST Framework)
+
+Autentikasi memakai konfigurasi global REST_FRAMEWORK di settings.py
+(TokenAuthentication lalu SessionAuthentication), jadi halaman web (session)
+dan aplikasi Flutter (token) sama-sama dapat memanggil endpoint ini.
+"""
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication
-from rest_framework.decorators import (
-    api_view, authentication_classes, permission_classes,
-)
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -26,10 +28,9 @@ def _baca_lokasi(request):
 
 # ===================================================================== TITIK
 @api_view(["GET", "HEAD", "POST"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsSuperuserOrReadOnly])
 def titik_list(request):
-    """GET  /api/v1/maps/titik/?kategori=halte,stasiun&q=ui&lat=..&lon=..
+    """GET  /api/v1/maps/titik/?kategori=halte,stasiun&q=ui&lat=..&lon=..&favorit=1
        POST /api/v1/maps/titik/   (superuser)"""
     if request.method in ("GET", "HEAD"):
         titik = TitikKumpul.objects.filter(aktif=True).prefetch_related("starred_by")
@@ -41,6 +42,12 @@ def titik_list(request):
         q = request.query_params.get("q", "").strip()
         if q:
             titik = titik.filter(nama__icontains=q)
+
+        if request.query_params.get("favorit") == "1":
+            if request.user.is_authenticated:
+                titik = titik.filter(starred_by=request.user)
+            else:
+                titik = titik.none()
 
         lokasi = _baca_lokasi(request)
         serializer = TitikKumpulSerializer(
@@ -58,7 +65,6 @@ def titik_list(request):
 
 
 @api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsSuperuserOrReadOnly])
 def titik_detail(request, pk):
     """GET/PUT/PATCH/DELETE /api/v1/maps/titik/<pk>/"""
@@ -84,7 +90,6 @@ def titik_detail(request, pk):
 
 
 @api_view(["POST"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def titik_star(request, pk):
     """POST /api/v1/maps/titik/<pk>/star/  -> beri/batalkan star (toggle)"""
@@ -98,7 +103,6 @@ def titik_star(request, pk):
 
 # ===================================================================== CATATAN
 @api_view(["GET", "HEAD", "POST"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def catatan_list(request):
     """GET  /api/v1/maps/catatan/   -> catatan milik user yang login
@@ -109,12 +113,11 @@ def catatan_list(request):
 
     serializer = CatatanSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    serializer.save(user=request.user)   # pemilik selalu dari session, bukan dari input
+    serializer.save(user=request.user)   # pemilik selalu dari autentikasi, bukan dari input
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 @api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
-@authentication_classes([SessionAuthentication])
 @permission_classes([IsAuthenticated])
 def catatan_detail(request, pk):
     """GET/PUT/PATCH/DELETE /api/v1/maps/catatan/<pk>/  (hanya milik sendiri)"""
