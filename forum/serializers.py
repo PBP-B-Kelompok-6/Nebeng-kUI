@@ -69,9 +69,10 @@ class RidePostSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"destination_node": "Titik tujuan wajib dipilih."})
 
         if kendaraan is not None:
-            if request and kendaraan.user_id != request.user.id:
+            if request and kendaraan.owner_id != request.user.id:
                 raise serializers.ValidationError({"kendaraan": "Kendaraan bukan milikmu."})
             attrs["max_quota"] = max(kendaraan.capacity - 1, 1)
+
 
         if pickup_node is not None and destination_node is not None:
             if pickup_node.id == destination_node.id:
